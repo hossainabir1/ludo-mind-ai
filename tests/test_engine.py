@@ -131,3 +131,23 @@ def test_third_six_is_forfeited():
     s2, ev = play_turn(s, 6, None)
     assert ev["forfeit"] and s2["current"] == 1 and s2["six_count"] == 0
     assert s2["tokens"][0][0] == 22       # third six did not move the token
+
+
+def test_last_token_home_wins():
+    s = new_game()
+    s["tokens"][0] = [HOME, HOME, HOME, 54]
+    s2, ev = play_turn(s, 2, 3)
+    assert ev["won"] and s2["winner"] == 0
+    assert legal_moves(s2, 6) == []
+    with pytest.raises(ValueError):
+        play_turn(s2, 6, 0)
+
+
+def test_random_games_always_finish_with_one_winner():
+    import random
+    rng = random.Random(42)
+    pick = lambda state, dice, moves: rng.choice(moves)
+    for _ in range(100):
+        final = play_game({s: pick for s in range(4)}, rng=rng)
+        assert final["winner"] in final["seats"]
+        assert is_winner(final, final["winner"])

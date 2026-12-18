@@ -108,12 +108,15 @@ def play_turn(state, dice, token):
     `token` is None when the player has no legal move.
     Extra turn: a 6, a capture, or a token reaching home.
     A third 6 in a row is forfeited and the turn passes.
+    The first player with all tokens home wins and the game stops.
     """
+    if state["winner"] is not None:
+        raise ValueError("game is already over")
     state = copy.deepcopy(state)
     seat = state["current"]
     events = {"seat": seat, "dice": dice, "token": token, "entered": False,
               "captured": [], "finished": False, "extra_turn": False,
-              "forfeit": False}
+              "forfeit": False, "won": False}
 
     if is_forfeit(state, dice):
         events["forfeit"] = True
@@ -129,6 +132,12 @@ def play_turn(state, dice, token):
         events["captured"] = _capture(state, seat, new)
         events["finished"] = new == HOME
 
+        if is_winner(state, seat):
+            state["winner"] = seat
+            events["won"] = True
+            state["turn_no"] += 1
+            return state, events
+
     extra = dice == 6 or bool(events["captured"]) or events["finished"]
     if extra:
         events["extra_turn"] = True
@@ -136,3 +145,25 @@ def play_turn(state, dice, token):
         state["turn_no"] += 1
         return state, events
     return _pass_turn(state), events
+
+
+def is_winner(state, seat):
+    """True when all of this seat's tokens are home."""
+    return all(p == HOME for p in state["tokens"][seat])
+
+
+def play_game(agents, seats=(0, 1, 2, 3), rng=None, max_turns=10000):
+    """Play one full game and return the final state.
+
+    `agents` maps seat -> function(state, dice, moves) that returns a token
+    index from `moves`. Used by tests, training and experiments.
+    """
+    import random
+    rng = rng or random.Random()
+    state = new_game(seats)
+    while state["winner"] is None and state["turn_no"] < max_turns:
+        dice = rng.randint(1, 6)
+        moves = legal_moves(state, dice)
+        token = agents[state["current"]](state, dice, moves) if moves else None
+        state, _ = play_turn(state, dice, token)
+    return state
