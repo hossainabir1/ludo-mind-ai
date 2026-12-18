@@ -1,0 +1,53 @@
+"""Ludo Mind - game engine.
+
+Each token's position is stored as progress from its own start square:
+  -1       in the yard (not started)
+  0 - 50   on the shared 52-square main track (0 = own start square)
+  51 - 55  in the player's own home column (cannot be captured)
+  56       home (finished)
+
+The absolute board square of a token on the main track is
+(START[seat] + progress) % 52, so the same code works for every colour.
+"""
+import copy
+
+NUM_SEATS = 4
+TOKENS_PER_PLAYER = 4
+TRACK_LEN = 52          # squares on the shared main track
+LAST_TRACK = 50         # last progress value on the main track
+HOME = 56               # progress value of a finished token
+YARD = -1
+
+START = [0, 13, 26, 39]             # start square of each seat
+STARS = [8, 21, 34, 47]             # star squares
+SAFE = set(START) | set(STARS)      # captures are not allowed here
+COLOURS = ["red", "green", "yellow", "blue"]
+
+
+def new_game(seats=(0, 1, 2, 3)):
+    """Return a fresh game state. `seats` lists the colours that play."""
+    seats = sorted(seats)
+    if len(seats) < 2 or any(s not in range(NUM_SEATS) for s in seats):
+        raise ValueError("need 2-4 seats between 0 and 3")
+    tokens = [[YARD] * TOKENS_PER_PLAYER if s in seats else None
+              for s in range(NUM_SEATS)]
+    return {
+        "seats": seats,
+        "tokens": tokens,
+        "current": seats[0],
+        "six_count": 0,      # sixes rolled in a row by the current player
+        "winner": None,
+        "turn_no": 0,
+    }
+
+
+def abs_square(seat, progress):
+    """Absolute main-track square (0-51) of a token, or None if off the track."""
+    if 0 <= progress <= LAST_TRACK:
+        return (START[seat] + progress) % TRACK_LEN
+    return None
+
+
+def is_safe(square):
+    """True if no capture can happen on this absolute square."""
+    return square in SAFE
