@@ -45,3 +45,51 @@ def test_finished_token_cannot_move():
     s = new_game()
     s["tokens"][0] = [HOME, 10, YARD, YARD]
     assert legal_moves(s, 2) == [1]
+
+
+def test_leave_yard_on_six():
+    s = new_game()
+    s2, ev = play_turn(s, 6, 0)
+    assert s2["tokens"][0][0] == 0 and ev["entered"]
+
+
+def test_input_state_is_not_changed():
+    s = new_game()
+    play_turn(s, 6, 0)
+    assert s["tokens"][0][0] == YARD
+
+
+def test_capture_sends_opponent_home():
+    s = new_game()
+    s["tokens"][0][0] = 3                 # red on square 3
+    s["tokens"][1][0] = 44                # green: (13 + 44) % 52 = 5
+    s2, ev = play_turn(s, 2, 0)           # red moves to square 5
+    assert s2["tokens"][1][0] == YARD
+    assert ev["captured"] == [[1, 0]]
+
+
+def test_no_capture_on_safe_square():
+    s = new_game()
+    s["tokens"][0][0] = 5                 # red on square 5
+    s["tokens"][1][0] = 47                # green: (13 + 47) % 52 = 8 (star)
+    s2, ev = play_turn(s, 3, 0)           # red moves to square 8
+    assert s2["tokens"][1][0] == 47 and ev["captured"] == []
+
+
+def test_home_column_tokens_are_never_captured():
+    s = new_game()
+    s["tokens"][1][0] = 52                # green in its home column
+    assert abs_square(1, 52) is None
+
+
+def test_illegal_move_is_rejected():
+    s = new_game()
+    with pytest.raises(ValueError):
+        play_turn(s, 5, 0)                # cannot leave yard on a 5
+
+
+def test_turn_passes_to_next_player():
+    s = new_game()
+    s["tokens"][0][0] = 10
+    s2, _ = play_turn(s, 3, 0)
+    assert s2["current"] == 1

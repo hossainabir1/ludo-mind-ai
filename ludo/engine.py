@@ -70,3 +70,51 @@ def legal_moves(state, dice):
         elif p + dice <= HOME:       # exact roll needed to reach home
             moves.append(i)
     return moves
+
+
+def next_player(state):
+    """Seat that plays after the current one."""
+    seats = state["seats"]
+    return seats[(seats.index(state["current"]) + 1) % len(seats)]
+
+
+def _capture(state, seat, progress):
+    """Send opponent tokens on the landing square back to the yard."""
+    square = abs_square(seat, progress)
+    if square is None or is_safe(square):
+        return []
+    captured = []
+    for other in state["seats"]:
+        if other == seat:
+            continue
+        for i, q in enumerate(state["tokens"][other]):
+            if abs_square(other, q) == square:
+                state["tokens"][other][i] = YARD
+                captured.append([other, i])
+    return captured
+
+
+def play_turn(state, dice, token):
+    """Apply one move and return (new_state, events).
+
+    The input state is never changed, so search agents can try moves freely.
+    `token` is None when the player has no legal move.
+    """
+    state = copy.deepcopy(state)
+    seat = state["current"]
+    events = {"seat": seat, "dice": dice, "token": token,
+              "entered": False, "captured": [], "finished": False}
+
+    if token is not None:
+        if token not in legal_moves(state, dice):
+            raise ValueError(f"illegal move: token {token} with dice {dice}")
+        p = state["tokens"][seat][token]
+        new = 0 if p == YARD else p + dice
+        events["entered"] = p == YARD
+        state["tokens"][seat][token] = new
+        events["captured"] = _capture(state, seat, new)
+        events["finished"] = new == HOME
+
+    state["current"] = next_player(state)
+    state["turn_no"] += 1
+    return state, events
