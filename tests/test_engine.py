@@ -88,8 +88,46 @@ def test_illegal_move_is_rejected():
         play_turn(s, 5, 0)                # cannot leave yard on a 5
 
 
-def test_turn_passes_to_next_player():
+def test_turn_passes_after_normal_move():
     s = new_game()
     s["tokens"][0][0] = 10
-    s2, _ = play_turn(s, 3, 0)
+    s2, ev = play_turn(s, 3, 0)
+    assert s2["current"] == 1 and not ev["extra_turn"]
+
+
+def test_no_move_passes_turn():
+    s = new_game()
+    s2, _ = play_turn(s, 4, None)         # all in yard, no 6
     assert s2["current"] == 1
+
+
+def test_six_gives_extra_turn():
+    s = new_game()
+    s2, ev = play_turn(s, 6, 0)
+    assert s2["current"] == 0 and ev["extra_turn"] and s2["six_count"] == 1
+
+
+def test_capture_gives_extra_turn():
+    s = new_game()
+    s["tokens"][0][0] = 3
+    s["tokens"][1][0] = 44
+    s2, ev = play_turn(s, 2, 0)
+    assert s2["current"] == 0 and ev["extra_turn"]
+
+
+def test_reaching_home_gives_extra_turn():
+    s = new_game()
+    s["tokens"][0] = [53, 10, YARD, YARD]
+    s2, ev = play_turn(s, 3, 0)
+    assert ev["finished"] and s2["current"] == 0
+
+
+def test_third_six_is_forfeited():
+    s = new_game()
+    s["tokens"][0][0] = 10
+    s, _ = play_turn(s, 6, 0)
+    s, _ = play_turn(s, 6, 0)
+    assert legal_moves(s, 6) == []
+    s2, ev = play_turn(s, 6, None)
+    assert ev["forfeit"] and s2["current"] == 1 and s2["six_count"] == 0
+    assert s2["tokens"][0][0] == 22       # third six did not move the token

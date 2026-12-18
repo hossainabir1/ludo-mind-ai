@@ -94,16 +94,30 @@ def _capture(state, seat, progress):
     return captured
 
 
+def _pass_turn(state):
+    state["current"] = next_player(state)
+    state["six_count"] = 0
+    state["turn_no"] += 1
+    return state
+
+
 def play_turn(state, dice, token):
     """Apply one move and return (new_state, events).
 
     The input state is never changed, so search agents can try moves freely.
     `token` is None when the player has no legal move.
+    Extra turn: a 6, a capture, or a token reaching home.
+    A third 6 in a row is forfeited and the turn passes.
     """
     state = copy.deepcopy(state)
     seat = state["current"]
-    events = {"seat": seat, "dice": dice, "token": token,
-              "entered": False, "captured": [], "finished": False}
+    events = {"seat": seat, "dice": dice, "token": token, "entered": False,
+              "captured": [], "finished": False, "extra_turn": False,
+              "forfeit": False}
+
+    if is_forfeit(state, dice):
+        events["forfeit"] = True
+        return _pass_turn(state), events
 
     if token is not None:
         if token not in legal_moves(state, dice):
@@ -115,6 +129,10 @@ def play_turn(state, dice, token):
         events["captured"] = _capture(state, seat, new)
         events["finished"] = new == HOME
 
-    state["current"] = next_player(state)
-    state["turn_no"] += 1
-    return state, events
+    extra = dice == 6 or bool(events["captured"]) or events["finished"]
+    if extra:
+        events["extra_turn"] = True
+        state["six_count"] = state["six_count"] + 1 if dice == 6 else 0
+        state["turn_no"] += 1
+        return state, events
+    return _pass_turn(state), events
