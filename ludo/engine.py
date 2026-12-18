@@ -51,3 +51,22 @@ def abs_square(seat, progress):
 def is_safe(square):
     """True if no capture can happen on this absolute square."""
     return square in SAFE
+
+
+def is_forfeit(state, dice):
+    """A third six in a row forfeits the turn."""
+    return dice == 6 and state["six_count"] == 2
+
+
+def legal_moves(state, dice):
+    """Indices of the current player's tokens that may move with this roll."""
+    if state["winner"] is not None or is_forfeit(state, dice):
+        return []
+    moves = []
+    for i, p in enumerate(state["tokens"][state["current"]]):
+        if p == YARD:
+            if dice == 6:            # a token leaves the yard only on a 6
+                moves.append(i)
+        elif p + dice <= HOME:       # exact roll needed to reach home
+            moves.append(i)
+    return moves

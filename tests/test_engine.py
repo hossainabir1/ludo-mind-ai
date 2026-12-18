@@ -26,3 +26,22 @@ def test_safe_squares():
     for sq in [0, 8, 13, 21, 26, 34, 39, 47]:
         assert is_safe(sq)
     assert not is_safe(5)
+
+
+def test_yard_needs_a_six():
+    s = new_game()
+    assert legal_moves(s, 5) == []
+    assert legal_moves(s, 6) == [0, 1, 2, 3]
+
+
+def test_exact_roll_needed_to_finish():
+    s = new_game()
+    s["tokens"][0] = [53, YARD, YARD, YARD]
+    assert legal_moves(s, 3) == [0]       # 53 + 3 = 56 home
+    assert legal_moves(s, 4) == []        # would overshoot
+
+
+def test_finished_token_cannot_move():
+    s = new_game()
+    s["tokens"][0] = [HOME, 10, YARD, YARD]
+    assert legal_moves(s, 2) == [1]
