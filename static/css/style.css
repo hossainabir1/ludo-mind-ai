@@ -29,7 +29,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
   display: grid; grid-template-columns: minmax(320px, 640px) minmax(300px, 380px);
   gap: 24px; justify-content: center; padding: 24px;
 }
-.board-wrap { position: relative; }
+.board-wrap { position: relative; align-self: start; }
 #board { width: 100%; height: auto; display: block; border-radius: 14px; overflow: hidden;
          box-shadow: 0 6px 18px rgba(20,33,61,.15); }
 
