@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ludo Mind · Explainable AI for Ludo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🎲</span>
+      <div>
+        <h1>Ludo <span>Mind</span></h1>
+        <p>Explainable AI opponent for Ludo</p>
+      </div>
+    </div>
+    <button id="btn-new" class="btn btn-ghost">New game</button>
+  </header>
+
+  <main class="layout">
+    <section class="board-wrap">
+      <svg id="board" role="img" aria-label="Ludo board"></svg>
+      <div id="winner" class="winner hidden"></div>
+    </section>
+
+    <aside class="side">
+      <div class="card turn-card">
+        <div class="turn-row">
+          <span id="turn-dot" class="dot"></span>
+          <span id="turn-text">Start a new game</span>
+        </div>
+        <div class="dice-row">
+          <div id="dice" class="dice">–</div>
+          <button id="btn-roll" class="btn btn-primary" disabled>Roll dice</button>
+        </div>
+        <p id="hint" class="hint">You play Red. Choose your opponents and press Start.</p>
+      </div>
+
+      <div class="card">
+        <h2>AI reasoning</h2>
+        <p id="reason-head" class="muted">The last AI move will be explained here.</p>
+        <table id="reason-table" class="reason hidden">
+          <thead><tr><th>Token</th><th>Score</th><th>Why</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="reason-stats" class="muted small"></p>
+      </div>
+
+      <div class="card">
+        <h2>Game log</h2>
+        <ol id="log" class="log"></ol>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="setup">
+    <form method="dialog" class="setup">
+      <h2>New game</h2>
+      <p class="muted">You are <b class="red">Red</b>. Pick an AI for each opponent.</p>
+      <label><span class="dot" style="background:#2A9D4B"></span> Green
+        <select name="seat1"></select></label>
+      <label><span class="dot" style="background:#E9B308"></span> Yellow
+        <select name="seat2"></select></label>
+      <label><span class="dot" style="background:#1F5FAD"></span> Blue
+        <select name="seat3"></select></label>
+      <label>AI speed
+        <select name="speed">
+          <option value="1100">Slow</option>
+          <option value="600" selected>Normal</option>
+          <option value="150">Fast</option>
+        </select></label>
+      <div class="setup-actions">
+        <button value="cancel" class="btn btn-ghost">Cancel</button>
+        <button id="btn-start" value="start" class="btn btn-primary">Start</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/js/board.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
