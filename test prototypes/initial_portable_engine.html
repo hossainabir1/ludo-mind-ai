@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Ludo + Q-Learning AI, Move Coach & Q-Table Inspector</title>
+  <style>
+    :root {
+      --red: #e53935;
+      --green: #43a047;
+      --yellow: #fdd835;
+      --blue: #1e88e5;
+      --bg: #12151c;
+      --panel: #1d222d;
+      --text: #f3f5f8;
+      --muted: #9aa4b8;
+      --border: #2c3445;
+      --cell: #ffffff;
+      --grid-line: #222;
+      --gold: #fbbf24;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      letter-spacing: 0.4px;
+    }
+
+    .app {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 20px;
+      max-width: 1050px;
+      width: 100%;
+    }
+
+    .board-wrap {
+      background: #fff;
+      padding: 10px;
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(15, minmax(22px, 38px));
+      grid-template-rows: repeat(15, minmax(22px, 38px));
+      border: 2px solid var(--grid-line);
+      position: relative;
+    }
+
+    .cell {
+      border: 0.6px solid rgba(0, 0, 0, 0.25);
+      background: var(--cell);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      color: rgba(0, 0, 0, 0.35);
+    }
+
+    .cell.red { background: var(--red); color: rgba(255, 255, 255, 0.7); }
+    .cell.green { background: var(--green); color: rgba(255, 255, 255, 0.7); }
+    .cell.yellow { background: var(--yellow); color: rgba(0, 0, 0, 0.45); }
+    .cell.blue { background: var(--blue); color: rgba(255, 255, 255, 0.7); }
+
+    .cell.safe::after {
+      content: "★";
+      font-size: 0.85rem;
+      color: rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    .cell.red.safe::after,
+    .cell.green.safe::after,
+    .cell.blue.safe::after {
+      color: rgba(255, 255, 255, 0.75);
+    }
+
+    .home-base {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--grid-line);
+      padding: 12%;
+    }
+
+    .home-base.red { background: var(--red); grid-column: 1 / span 6; grid-row: 1 / span 6; }
+    .home-base.green { background: var(--green); grid-column: 10 / span 6; grid-row: 1 / span 6; }
+    .home-base.blue { background: var(--blue); grid-column: 1 / span 6; grid-row: 10 / span 6; }
+    .home-base.yellow { background: var(--yellow); grid-column: 10 / span 6; grid-row: 10 / span 6; }
+
+    .yard {
+      width: 100%;
+      height: 100%;
+      background: #fff;
+      border-radius: 10px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      place-items: center;
+      padding: 8%;
+    }
+
+    .center-home {
+      grid-column: 7 / span 3;
+      grid-row: 7 / span 3;
+      background:
+        conic-gradient(
+          from -45deg,
+          var(--green) 0deg 90deg,
+          var(--yellow) 90deg 180deg,
+          var(--blue) 180deg 270deg,
+          var(--red) 270deg 360deg
+        );
+      border: 1.5px solid var(--grid-line);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .center-home::after {
+      content: "HOME";
+      background: rgba(255, 255, 255, 0.92);
+      color: #111;
+      font-weight: 800;
+      font-size: 0.65rem;
+      padding: 3px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    .token {
+      width: 72%;
+      height: 72%;
+      border-radius: 50%;
+      border: 2.5px solid #fff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+    }
+
+    .yard .token {
+      width: 58%;
+      height: 58%;
+    }
+
+    .token.red { background: var(--red); }
+    .token.green { background: var(--green); }
+    .token.yellow { background: var(--yellow); color: #111; text-shadow: none; }
+    .token.blue { background: var(--blue); }
+
+    .token.movable {
+      animation: pulse 0.9s infinite alternate;
+      box-shadow: 0 0 0 3px #111, 0 0 12px rgba(255, 255, 255, 0.95);
+      z-index: 5;
+    }
+
+    .token.movable:hover {
+      transform: scale(1.15);
+    }
+
+    .token.best-move {
+      box-shadow: 0 0 0 3px #111, 0 0 0 6px var(--gold), 0 0 16px var(--gold);
+      z-index: 7;
+    }
+
+    .token.best-move::before {
+      content: "★";
+      position: absolute;
+      top: -11px;
+      right: -8px;
+      background: var(--gold);
+      color: #111;
+      font-size: 0.65rem;
+      line-height: 1;
+      padding: 2px 3px;
+      border-radius: 999px;
+      border: 1.5px solid #111;
+      text-shadow: none;
+    }
+
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.12); }
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      width: 355px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .turn-banner {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border-left: 5px solid var(--red);
+      font-weight: 600;
+      line-height: 1.35;
+      font-size: 0.92rem;
+    }
+
+    .dice-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 10px 12px;
+      border-radius: 12px;
+    }
+
+    .dice {
+      width: 50px;
+      height: 50px;
+      border-radius: 12px;
+      background: #fff;
+      color: #111;
+      font-size: 1.65rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.15);
+      flex-shrink: 0;
+    }
+
+    .dice-actions {
+      display: flex;
+      gap: 6px;
+      flex: 1;
+      justify-content: flex-end;
+    }
+
+    button {
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    button:hover:not(:disabled) { opacity: 0.92; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.secondary { background: #333c4f; }
+    button.accent { background: #10b981; color: #062218; }
+    button.gold { background: var(--gold); color: #111; }
+    button.danger { background: #7f1d1d; }
+
+    /* Best-Move Advisor Card */
+    .coach-panel {
+      background: rgba(251, 191, 36, 0.09);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.8rem;
+    }
+
+    .coach-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      color: #fcd34d;
+    }
+
+    .coach-toggle {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.76rem;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .coach-main {
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    .coach-candidates {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .candidate-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    .candidate-row.top {
+      color: #fde68a;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      font-weight: 600;
+    }
+
+    .setup-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      color: var(--muted);
+    }
+
+    select, input[type="text"] {
+      background: #12151c;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 0.82rem;
+    }
+
+    .ql-panel {
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.8rem;
+    }
+
+    .ql-header {
+      font-weight: 700;
+      color: #6ee7b7;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .ql-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 10px;
+      color: var(--muted);
+    }
+
+    .ql-stats strong {
+      color: var(--text);
+    }
+
+    .ql-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .ql-actions button {
+      padding: 7px 8px;
+      font-size: 0.77rem;
+    }
+
+    .players-status {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.82rem;
+    }
+
+    .player-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+    }
+
+    .log {
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: rgba(0, 0, 0, 0.25);
+      border-radius: 8px;
+      padding: 8px 10px;
+      min-height: 52px;
+      max-height: 85px;
+      overflow-y: auto;
+      line-height: 1.4;
+    }
+
+    /* Live Q-Table Inspector Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 720px;
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .modal-head h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: #6ee7b7;
+    }
+
+    .modal-tools {
+      padding: 10px 16px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.2);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .modal-tools input {
+      flex: 1;
+      min-width: 160px;
+      user-select: text;
+    }
+
+    .modal-body {
+      overflow-y: auto;
+      padding: 0 16px 16px;
+      user-select: text;
+    }
+
+    table.qtable {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      margin-top: 10px;
+    }
+
+    table.qtable th,
+    table.qtable td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    table.qtable th {
+      position: sticky;
+      top: 0;
+      background: #171b24;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .q-pos { color: #34d399; font-weight: 700; }
+    .q-neg { color: #f87171; font-weight: 700; }
+    .q-cur { background: rgba(251, 191, 36, 0.12); }
+
+    @media (max-width: 520px) {
+      .board {
+        grid-template-columns: repeat(15, 20px);
+        grid-template-rows: repeat(15, 20px);
+      }
+      .sidebar {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Local Ludo + Q-Learning AI & Move Coach</h1>
+
+  <div class="app">
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="sidebar">
+      <div class="turn-banner" id="turnBanner">Red's Turn</div>
+
+      <div class="dice-box">
+        <div class="dice" id="diceValue">-</div>
+        <div class="dice-actions">
+          <button id="rollBtn">Roll Dice</button>
+          <button class="gold" id="playBestBtn" disabled>★ Play Best</button>
+        </div>
+      </div>
+
+      <!-- AI Move Coach Panel -->
+      <div class="coach-panel">
+        <div class="coach-header">
+          <span>★ Best Move Coach (Q-Policy)</span>
+          <label class="coach-toggle">
+            <input type="checkbox" id="coachToggle" checked />
+            Show Hint
+          </label>
+        </div>
+        <div class="coach-main" id="coachText">
+          Roll the dice on your turn to see the learned bot's recommended move.
+        </div>
+        <div class="coach-candidates" id="coachCandidates"></div>
+      </div>
+
+      <div class="setup-grid">
+        <label class="field">
+          Red
+          <select id="mode-red">
+            <option value="human" selected>Human</option>
+            <option value="qlearning">Q-Learning AI</option>
+            <option value="heuristic">Rule Bot</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <label class="field">
+          Green
+          <select id="mode-green">
+            <option value="qlearning" selected>Q-Learning AI</option>
+            <option value="human">Human</option>
+            <option value="heuristic">Rule Bot</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <label class="field">
+          Blue
+          <select id="mode-blue">
+            <option value="off" selected>Off</option>
+            <option value="human">Human</option>
+            <option value="qlearning">Q-Learning AI</option>
+            <option value="heuristic">Rule Bot</option>
+          </select>
+        </label>
+        <label class="field">
+          Yellow
+          <select id="mode-yellow">
+            <option value="off" selected>Off</option>
+            <option value="human">Human</option>
+            <option value="qlearning">Q-Learning AI</option>
+            <option value="heuristic">Rule Bot</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Q-Learning Agent Controls -->
+      <div class="ql-panel">
+        <div class="ql-header">
+          <span>Q-Learning Agent</span>
+          <span id="qlEpsilonBadge">ε = 0.25</span>
+        </div>
+        <div class="ql-stats">
+          <div>Episodes: <strong id="qlEpisodes">0</strong></div>
+          <div>Q-States: <strong id="qlStates">0</strong></div>
+          <div>AI Wins: <strong id="qlWins">0</strong></div>
+          <div>Alpha / Gamma: <strong>0.15 / 0.92</strong></div>
+        </div>
+        <div class="ql-actions">
+          <button class="accent" id="train200Btn">Train 200 Games</button>
+          <button class="accent" id="train1000Btn">Train 1,000</button>
+          <button class="secondary" id="inspectQlBtn">Inspect Q-Table</button>
+          <button class="danger" id="resetQlBtn">Reset AI</button>
+        </div>
+      </div>
+
+      <button class="secondary" id="newGameBtn">New Game</button>
+
+      <div class="players-status" id="playersStatus"></div>
+      <div class="log" id="gameLog">Roll the dice to start!</div>
+    </div>
+  </div>
+
+  <!-- Live Q-Table Inspector Modal -->
+  <div class="modal-backdrop" id="qModalBackdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Live Q-Table Inspector</h2>
+        <button class="secondary" id="closeQModalBtn">Close</button>
+      </div>
+      <div class="modal-tools">
+        <input type="text" id="qSearchInput" placeholder="Filter by state or action (e.g. capture, Y4, Dhigh)..." />
+        <select id="qSortSelect">
+          <option value="qDesc">Sort: Highest Q-Value</option>
+          <option value="qAsc">Sort: Lowest Q-Value</option>
+          <option value="stateAsc">Sort: State Name</option>
+        </select>
+        <button class="accent" id="modalTrainBtn">+Train 500</button>
+      </div>
+      <div class="modal-body">
+        <div id="qTableSummary" style="margin-top: 8px; font-size: 0.78rem; color: var(--muted);"></div>
+        <table class="qtable">
+          <thead>
+            <tr>
+              <th>State (Yard / Finished / Threat)</th>
+              <th>Tactical Action</th>
+              <th>Q(s, a)</th>
+            </tr>
+          </thead>
+          <tbody id="qTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. BOARD & LUDO RULES CONSTANTS
+    // =========================================================================
+    const MAIN_TRACK = [
+      [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
+      [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
+      [0, 7], [0, 8],
+      [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
+      [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+      [7, 14], [8, 14],
+      [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
+      [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
+      [14, 7], [14, 6],
+      [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
+      [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
+      [7, 0], [6, 0]
+    ];
+
+    const COLORS = ["red", "green", "yellow", "blue"];
+    const COLOR_NAMES = { red: "Red", green: "Green", yellow: "Yellow", blue: "Blue" };
+    const COLOR_HEX = {
+      red: "#e53935",
+      green: "#43a047",
+      yellow: "#fdd835",
+      blue: "#1e88e5"
+    };
+
+    const PLAYER_CONFIG = {
+      red: { startIdx: 0, homeStretch: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]] },
+      green: { startIdx: 13, homeStretch: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]] },
+      yellow: { startIdx: 26, homeStretch: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]] },
+      blue: { startIdx: 39, homeStretch: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]] }
+    };
+
+    const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+
+    const ACTION_DESCRIPTIONS = {
+      capture: "Capture opponent token (+bonus roll)",
+      finish: "Bring token all the way HOME (+bonus roll)",
+      enterStretch: "Enter safe home stretch",
+      deploy: "Deploy token from yard into play",
+      landSafe: "Land on a protected star safe square",
+      escapeDanger: "Escape danger zone from nearby opponent",
+      lateAdvance: "Advance lead token closer to home",
+      earlyAdvance: "Advance token along outer track",
+      riskyAdvance: "Advance (moves within opponent's 6-step range)"
+    };
+
+    // =========================================================================
+    // 2. TABULAR Q-LEARNING AGENT + GREEDY MOVE EVALUATOR
+    // =========================================================================
+    const QL_STORAGE_KEY = "ludo_qlearning_v1";
+
+    class LudoQLearningAgent {
+      constructor() {
+        this.alpha = 0.15;
+        this.gamma = 0.92;
+        this.epsilon = 0.25;
+        this.minEpsilon = 0.05;
+        this.qTable = {};
+        this.episodes = 0;
+        this.wins = 0;
+        this.load();
+      }
+
+      load() {
+        try {
+          const raw = localStorage.getItem(QL_STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          this.qTable = parsed.qTable || {};
+          this.episodes = parsed.episodes || 0;
+          this.wins = parsed.wins || 0;
+          this.epsilon = parsed.epsilon ?? 0.25;
+        } catch (e) {
+          console.warn("Could not load Q-table:", e);
+        }
+      }
+
+      save() {
+        try {
+          localStorage.setItem(
+            QL_STORAGE_KEY,
+            JSON.stringify({
+              qTable: this.qTable,
+              episodes: this.episodes,
+              wins: this.wins,
+              epsilon: this.epsilon
+            })
+          );
+        } catch (e) {
+          console.warn("Could not save Q-table:", e);
+        }
+      }
+
+      reset() {
+        this.qTable = {};
+        this.episodes = 0;
+        this.wins = 0;
+        this.epsilon = 0.25;
+        localStorage.removeItem(QL_STORAGE_KEY);
+      }
+
+      getQ(stateKey, actionKey) {
+        return this.qTable[`${stateKey}|${actionKey}`] || 0;
+      }
+
+      setQ(stateKey, actionKey, value) {
+        this.qTable[`${stateKey}|${actionKey}`] = value;
+      }
+
+      isTrackIndexThreatened(simState, myColor, trackIdx) {
+        if (SAFE_TRACK_INDICES.has(trackIdx)) return false;
+        for (const oc of simState.activeColors) {
+          if (oc === myColor) continue;
+          for (const op of simState.players[oc].tokens) {
+            if (op >= 0 && op <= 50) {
+              const oTrackIdx = (PLAYER_CONFIG[oc].startIdx + op) % MAIN_TRACK.length;
+              const dist = (trackIdx - oTrackIdx + MAIN_TRACK.length) % MAIN_TRACK.length;
+              if (dist >= 1 && dist <= 6 && op + dist <= 50) {
+                return true;
+              }
+            }
+          }
+        }
+        return false;
+      }
+
+      encodeState(simState, color) {
+        const tokens = simState.players[color].tokens;
+        const inYard = tokens.filter((p) => p === -1).length;
+        const finished = tokens.filter((p) => p === 56).length;
+
+        let threatenedCount = 0;
+        for (const p of tokens) {
+          if (p >= 0 && p <= 50) {
+            const tIdx = (PLAYER_CONFIG[color].startIdx + p) % MAIN_TRACK.length;
+            if (this.isTrackIndexThreatened(simState, color, tIdx)) threatenedCount++;
+          }
+        }
+        const dangerBucket = threatenedCount === 0 ? "safe" : threatenedCount === 1 ? "warn" : "high";
+        return `Y${inYard}_F${finished}_D${dangerBucket}`;
+      }
+
+      classifyAction(simState, color, tokenIdx, dice) {
+        const oldProg = simState.players[color].tokens[tokenIdx];
+        const newProg = oldProg === -1 ? 0 : oldProg + dice;
+
+        if (oldProg === -1) return "deploy";
+        if (newProg === 56) return "finish";
+
+        if (newProg >= 0 && newProg <= 50) {
+          const newTrackIdx = (PLAYER_CONFIG[color].startIdx + newProg) % MAIN_TRACK.length;
+          if (!SAFE_TRACK_INDICES.has(newTrackIdx)) {
+            for (const oc of simState.activeColors) {
+              if (oc === color) continue;
+              for (const op of simState.players[oc].tokens) {
+                if (op >= 0 && op <= 50) {
+                  const oTrackIdx = (PLAYER_CONFIG[oc].startIdx + op) % MAIN_TRACK.length;
+                  if (oTrackIdx === newTrackIdx) return "capture";
+                }
+              }
+            }
+          }
+        }
+
+        const oldTrackIdx = (PLAYER_CONFIG[color].startIdx + oldProg) % MAIN_TRACK.length;
+        const wasThreatened = this.isTrackIndexThreatened(simState, color, oldTrackIdx);
+
+        if (oldProg <= 50 && newProg >= 51) return "enterStretch";
+
+        const newTrackIdx = (PLAYER_CONFIG[color].startIdx + newProg) % MAIN_TRACK.length;
+        const nowThreatened = this.isTrackIndexThreatened(simState, color, newTrackIdx);
+
+        if (SAFE_TRACK_INDICES.has(newTrackIdx)) return "landSafe";
+        if (wasThreatened && !nowThreatened) return "escapeDanger";
+        if (!wasThreatened && nowThreatened) return "riskyAdvance";
+        return newProg > 35 ? "lateAdvance" : "earlyAdvance";
+      }
+
+      evaluateCandidates(simState, color, movableIndices, dice) {
+        const stateKey = this.encodeState(simState, color);
+        const evaluated = movableIndices.map((tokenIdx) => {
+          const actionKey = this.classifyAction(simState, color, tokenIdx, dice);
+          const rawQ = this.getQ(stateKey, actionKey);
+          const progressBonus = simState.players[color].tokens[tokenIdx] * 0.0005;
+          return {
+            tokenIdx,
+            stateKey,
+            actionKey,
+            qValue: rawQ,
+            score: rawQ + progressBonus,
+            reason: ACTION_DESCRIPTIONS[actionKey] || actionKey
+          };
+        });
+
+        evaluated.sort((a, b) => b.score - a.score);
+        return evaluated;
+      }
+
+      chooseAction(simState, color, movableIndices, dice, explore = true) {
+        if (explore && Math.random() < this.epsilon) {
+          return movableIndices[Math.floor(Math.random() * movableIndices.length)];
+        }
+        const ranked = this.evaluateCandidates(simState, color, movableIndices, dice);
+        return ranked[0].tokenIdx;
+      }
+
+      update(prevStateKey, actionKey, reward, nextSimState, color, nextDice, done) {
+        const currentQ = this.getQ(prevStateKey, actionKey);
+        let maxNextQ = 0;
+
+        if (!done) {
+          const nextStateKey = this.encodeState(nextSimState, color);
+          const nextMovable = getMovableForState(nextSimState, color, nextDice);
+          if (nextMovable.length > 0) {
+            maxNextQ = Math.max(
+              ...nextMovable.map((idx) =>
+                this.getQ(nextStateKey, this.classifyAction(nextSimState, color, idx, nextDice))
+              )
+            );
+          }
+        }
+
+        const updatedQ = currentQ + this.alpha * (reward + this.gamma * maxNextQ - currentQ);
+        this.setQ(prevStateKey, actionKey, updatedQ);
+      }
+
+      endEpisode(didAiWin) {
+        this.episodes += 1;
+        if (didAiWin) this.wins += 1;
+        this.epsilon = Math.max(this.minEpsilon, this.epsilon * 0.997);
+      }
+    }
+
+    const qlAgent = new LudoQLearningAgent();
+
+    // =========================================================================
+    // 3. SHARED PURE SIMULATION HELPERS
+    // =========================================================================
+    function canMoveToken(progress, dice) {
+      if (progress === 56) return false;
+      if (progress === -1) return dice === 6;
+      return progress + dice <= 56;
+    }
+
+    function getMovableForState(simState, color, dice) {
+      const tokens = simState.players[color].tokens;
+      const list = [];
+      for (let i = 0; i < 4; i++) {
+        if (canMoveToken(tokens[i], dice)) list.push(i);
+      }
+      return list;
+    }
+
+    function chooseHeuristicToken(simState, color, movable, dice) {
+      const tokens = simState.players[color].tokens;
+      for (const idx of movable) {
+        const prog = tokens[idx] === -1 ? 0 : tokens[idx] + dice;
+        if (prog >= 0 && prog <= 50) {
+          const tIdx = (PLAYER_CONFIG[color].startIdx + prog) % MAIN_TRACK.length;
+          if (!SAFE_TRACK_INDICES.has(tIdx)) {
+            for (const oc of simState.activeColors) {
+              if (oc === color) continue;
+              for (const op of simState.players[oc].tokens) {
+                if (op >= 0 && op <= 50) {
+                  const oIdx = (PLAYER_CONFIG[oc].startIdx + op) % MAIN_TRACK.length;
+                  if (oIdx === tIdx) return idx;
+                }
+              }
+            }
+          }
+        }
+      }
+      for (const idx of movable) {
+        const prog = tokens[idx] === -1 ? 0 : tokens[idx] + dice;
+        if (prog === 56) return idx;
+      }
+      for (const idx of movable) {
+        if (tokens[idx] === -1 && dice === 6) return idx;
+      }
+      return movable.slice().sort((a, b) => tokens[b] - tokens[a])[0];
+    }
+
+    function stepMove(simState, color, tokenIdx, dice) {
+      const player = simState.players[color];
+      const oldProg = player.tokens[tokenIdx];
+      const newProg = oldProg === -1 ? 0 : oldProg + dice;
+      player.tokens[tokenIdx] = newProg;
+
+      let reward = dice * 0.15;
+      let bonusRoll = dice === 6;
+      let capturedCount = 0;
+
+      if (oldProg === -1) reward += 4.0;
+
+      if (newProg >= 0 && newProg <= 50) {
+        const myTrackIdx = (PLAYER_CONFIG[color].startIdx + newProg) % MAIN_TRACK.length;
+        if (SAFE_TRACK_INDICES.has(myTrackIdx)) {
+          reward += 2.0;
+        } else {
+          for (const otherColor of simState.activeColors) {
+            if (otherColor === color) continue;
+            const otherTokens = simState.players[otherColor].tokens;
+            for (let j = 0; j < 4; j++) {
+              const op = otherTokens[j];
+              if (op >= 0 && op <= 50) {
+                const oTrackIdx = (PLAYER_CONFIG[otherColor].startIdx + op) % MAIN_TRACK.length;
+                if (oTrackIdx === myTrackIdx) {
+                  otherTokens[j] = -1;
+                  bonusRoll = true;
+                  capturedCount += 1;
+                  reward += 10.0;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (oldProg <= 50 && newProg >= 51) reward += 5.0;
+
+      if (newProg === 56) {
+        reward += 12.0;
+        bonusRoll = true;
+      }
+
+      const won = player.tokens.every((p) => p === 56);
+      if (won) reward += 50.0;
+
+      return { reward, bonusRoll, won, capturedCount };
+    }
+
+    function runHeadlessTraining(numEpisodes) {
+      const colors = ["red", "green"];
+      for (let ep = 0; ep < numEpisodes; ep++) {
+        const sim = {
+          activeColors: colors,
+          turnIdx: 0,
+          players: {
+            red: { tokens: [-1, -1, -1, -1] },
+            green: { tokens: [-1, -1, -1, -1] }
+          }
+        };
+
+        let sixes = 0;
+        let safetyCounter = 0;
+        let winner = null;
+
+        while (!winner && safetyCounter < 1200) {
+          safetyCounter++;
+          const color = sim.activeColors[sim.turnIdx];
+          const dice = Math.floor(Math.random() * 6) + 1;
+
+          if (dice === 6) {
+            sixes++;
+            if (sixes === 3) {
+              sixes = 0;
+              sim.turnIdx = (sim.turnIdx + 1) % sim.activeColors.length;
+              continue;
+            }
+          } else {
+            sixes = 0;
+          }
+
+          const movable = getMovableForState(sim, color, dice);
+          if (movable.length === 0) {
+            sixes = 0;
+            sim.turnIdx = (sim.turnIdx + 1) % sim.activeColors.length;
+            continue;
+          }
+
+          const useQL = color === "red" || ep % 2 === 0;
+          const prevStateKey = qlAgent.encodeState(sim, color);
+          const chosenIdx = useQL
+            ? qlAgent.chooseAction(sim, color, movable, dice, true)
+            : chooseHeuristicToken(sim, color, movable, dice);
+          const actionKey = qlAgent.classifyAction(sim, color, chosenIdx, dice);
+
+          const { reward, bonusRoll, won } = stepMove(sim, color, chosenIdx, dice);
+
+          if (useQL) {
+            const nextRollEstimate = Math.floor(Math.random() * 6) + 1;
+            qlAgent.update(prevStateKey, actionKey, reward, sim, color, nextRollEstimate, won);
+          }
+
+          if (won) {
+            winner = color;
+            break;
+          }
+
+          if (!bonusRoll) {
+            sixes = 0;
+            sim.turnIdx = (sim.turnIdx + 1) % sim.activeColors.length;
+          }
+        }
+
+        qlAgent.endEpisode(winner === "red");
+      }
+
+      qlAgent.save();
+      updateQlUI();
+      if (state) render();
+      if (qModalBackdrop.classList.contains("open")) renderQTableModal();
+    }
+
+    // =========================================================================
+    // 4. INTERACTIVE UI, MOVE COACH, Q-TABLE INSPECTOR & GAME CONTROLLER
+    // =========================================================================
+    const boardEl = document.getElementById("board");
+    const diceEl = document.getElementById("diceValue");
+    const rollBtn = document.getElementById("rollBtn");
+    const playBestBtn = document.getElementById("playBestBtn");
+    const newGameBtn = document.getElementById("newGameBtn");
+    const turnBannerEl = document.getElementById("turnBanner");
+    const statusEl = document.getElementById("playersStatus");
+    const logEl = document.getElementById("gameLog");
+    const coachToggleEl = document.getElementById("coachToggle");
+    const coachTextEl = document.getElementById("coachText");
+    const coachCandidatesEl = document.getElementById("coachCandidates");
+
+    // Modal elements
+    const qModalBackdrop = document.getElementById("qModalBackdrop");
+    const qSearchInput = document.getElementById("qSearchInput");
+    const qSortSelect = document.getElementById("qSortSelect");
+    const qTableBody = document.getElementById("qTableBody");
+    const qTableSummary = document.getElementById("qTableSummary");
+
+    let state = null;
+    let botTimer = null;
+    let currentRecommendedTokenIdx = null;
+
+    function buildBoardGrid() {
+      boardEl.innerHTML = "";
+      const trackMap = new Map();
+      MAIN_TRACK.forEach(([r, c], idx) => trackMap.set(`${r},${c}`, idx));
+
+      const stretchMap = new Map();
+      for (const color of COLORS) {
+        PLAYER_CONFIG[color].homeStretch.forEach(([r, c], i) => {
+          stretchMap.set(`${r},${c}`, { color, step: i });
+        });
+      }
+
+      for (let r = 0; r < 15; r++) {
+        for (let c = 0; c < 15; c++) {
+          const inTopLeft = r < 6 && c < 6;
+          const inTopRight = r < 6 && c >= 9;
+          const inBottomLeft = r >= 9 && c < 6;
+          const inBottomRight = r >= 9 && c >= 9;
+          const inCenter = r >= 6 && r < 9 && c >= 6 && c < 9;
+          if (inTopLeft || inTopRight || inBottomLeft || inBottomRight || inCenter) continue;
+
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.coord = `${r},${c}`;
+
+          const key = `${r},${c}`;
+          if (trackMap.has(key)) {
+            const tIdx = trackMap.get(key);
+            if (SAFE_TRACK_INDICES.has(tIdx)) cell.classList.add("safe");
+            if (tIdx === 0) cell.classList.add("red");
+            if (tIdx === 13) cell.classList.add("green");
+            if (tIdx === 26) cell.classList.add("yellow");
+            if (tIdx === 39) cell.classList.add("blue");
+          } else if (stretchMap.has(key)) {
+            cell.classList.add(stretchMap.get(key).color);
+          }
+
+          boardEl.appendChild(cell);
+        }
+      }
+
+      [
+        { color: "red", cls: "red" },
+        { color: "green", cls: "green" },
+        { color: "blue", cls: "blue" },
+        { color: "yellow", cls: "yellow" }
+      ].forEach(({ color, cls }) => {
+        const base = document.createElement("div");
+        base.className = `home-base ${cls}`;
+        const yard = document.createElement("div");
+        yard.className = "yard";
+        yard.id = `yard-${color}`;
+        base.appendChild(yard);
+        boardEl.appendChild(base);
+      });
+
+      const center = document.createElement("div");
+      center.className = "center-home";
+      boardEl.appendChild(center);
+    }
+
+    function addLog(msg) {
+      const line = document.createElement("div");
+      line.textContent = msg;
+      logEl.prepend(line);
+    }
+
+    function updateQlUI() {
+      document.getElementById("qlEpisodes").textContent = qlAgent.episodes.toLocaleString();
+      document.getElementById("qlStates").textContent = Object.keys(qlAgent.qTable).length;
+      document.getElementById("qlWins").textContent = qlAgent.wins.toLocaleString();
+      document.getElementById("qlEpsilonBadge").textContent = `ε = ${qlAgent.epsilon.toFixed(2)}`;
+    }
+
+    function getActiveColors() {
+      const active = COLORS.filter((c) => document.getElementById(`mode-${c}`).value !== "off");
+      return active.length >= 2 ? active : ["red", "green"];
+    }
+
+    function initGame() {
+      clearTimeout(botTimer);
+      const activeColors = getActiveColors();
+      const players = {};
+      for (const color of activeColors) {
+        players[color] = {
+          color,
+          mode: document.getElementById(`mode-${color}`).value,
+          tokens: [-1, -1, -1, -1]
+        };
+      }
+
+      state = {
+        activeColors,
+        turnIdx: 0,
+        players,
+        dice: null,
+        phase: "ROLL",
+        movableTokens: [],
+        consecutiveSixes: 0,
+        winner: null
+      };
+
+      currentRecommendedTokenIdx = null;
+      diceEl.textContent = "-";
+      logEl.innerHTML = "";
+      addLog(`New game started (${activeColors.map((c) => COLOR_NAMES[c]).join(", ")}).`);
+      updateQlUI();
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function currentColor() {
+      return state.activeColors[state.turnIdx];
+    }
+
+    function getTokenCoords(color, progress) {
+      if (progress === -1) return { container: document.getElementById(`yard-${color}`) };
+      if (progress >= 56) return { container: document.querySelector(".center-home") };
+      if (progress >= 51) {
+        const [r, c] = PLAYER_CONFIG[color].homeStretch[progress - 51];
+        return { container: boardEl.querySelector(`.cell[data-coord="${r},${c}"]`) };
+      }
+      const trackIdx = (PLAYER_CONFIG[color].startIdx + progress) % MAIN_TRACK.length;
+      const [r, c] = MAIN_TRACK[trackIdx];
+      return { container: boardEl.querySelector(`.cell[data-coord="${r},${c}"]`) };
+    }
+
+    function rollDice() {
+      if (state.phase !== "ROLL" || state.winner) return;
+      const color = currentColor();
+      const val = Math.floor(Math.random() * 6) + 1;
+      state.dice = val;
+      diceEl.textContent = val;
+      addLog(`${COLOR_NAMES[color]} rolled a ${val}.`);
+
+      if (val === 6) {
+        state.consecutiveSixes += 1;
+        if (state.consecutiveSixes === 3) {
+          addLog(`${COLOR_NAMES[color]} rolled three 6s—turn forfeited!`);
+          state.consecutiveSixes = 0;
+          state.phase = "ROLL";
+          nextTurn();
+          return;
+        }
+      } else {
+        state.consecutiveSixes = 0;
+      }
+
+      const movable = getMovableForState(state, color, val);
+      if (movable.length === 0) {
+        state.phase = "ROLL";
+        render();
+        botTimer = setTimeout(() => nextTurn(), 600);
+        return;
+      }
+
+      state.movableTokens = movable;
+      state.phase = "MOVE";
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function applyMove(tokenIdx) {
+      if (state.phase !== "MOVE" || state.winner) return;
+      const color = currentColor();
+      if (!state.movableTokens.includes(tokenIdx)) return;
+
+      const player = state.players[color];
+      const isQL = player.mode === "qlearning";
+      const prevStateKey = isQL ? qlAgent.encodeState(state, color) : null;
+      const actionKey = isQL ? qlAgent.classifyAction(state, color, tokenIdx, state.dice) : null;
+
+      const { reward, bonusRoll, won, capturedCount } = stepMove(state, color, tokenIdx, state.dice);
+
+      if (capturedCount > 0) {
+        addLog(`${COLOR_NAMES[color]} captured an opponent token! (+Bonus roll)`);
+      }
+      if (player.tokens[tokenIdx] === 56) {
+        addLog(`${COLOR_NAMES[color]} brought a token HOME!`);
+      }
+
+      if (isQL) {
+        const nextDiceGuess = Math.floor(Math.random() * 6) + 1;
+        qlAgent.update(prevStateKey, actionKey, reward, state, color, nextDiceGuess, won);
+        if (won) qlAgent.endEpisode(true);
+        qlAgent.save();
+        updateQlUI();
+      } else if (won) {
+        const hadQL = state.activeColors.some((c) => state.players[c].mode === "qlearning");
+        if (hadQL) {
+          qlAgent.endEpisode(false);
+          qlAgent.save();
+          updateQlUI();
+        }
+      }
+
+      if (won) {
+        state.winner = color;
+        state.phase = "OVER";
+        state.movableTokens = [];
+        addLog(`🏆 ${COLOR_NAMES[color]} wins the game!`);
+        render();
+        return;
+      }
+
+      state.movableTokens = [];
+      if (bonusRoll) {
+        state.phase = "ROLL";
+        addLog(`${COLOR_NAMES[color]} gets another roll.`);
+        render();
+        scheduleBotIfNeeded();
+      } else {
+        state.consecutiveSixes = 0;
+        state.phase = "ROLL";
+        nextTurn();
+      }
+    }
+
+    function nextTurn() {
+      state.dice = null;
+      state.movableTokens = [];
+      state.consecutiveSixes = 0;
+      state.turnIdx = (state.turnIdx + 1) % state.activeColors.length;
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function scheduleBotIfNeeded() {
+      clearTimeout(botTimer);
+      if (!state || state.winner) return;
+      const color = currentColor();
+      const player = state.players[color];
+      if (player.mode === "human") return;
+
+      if (state.phase === "ROLL") {
+        botTimer = setTimeout(() => rollDice(), 500);
+      } else if (state.phase === "MOVE") {
+        botTimer = setTimeout(() => {
+          let choice;
+          if (player.mode === "qlearning") {
+            choice = qlAgent.chooseAction(state, color, state.movableTokens, state.dice, true);
+            const actionLabel = qlAgent.classifyAction(state, color, choice, state.dice);
+            addLog(`Q-AI (${COLOR_NAMES[color]}) chose "${actionLabel}"`);
+          } else {
+            choice = chooseHeuristicToken(state, color, state.movableTokens, state.dice);
+          }
+          applyMove(choice);
+        }, 500);
+      }
+    }
+
+    function roleLabel(mode) {
+      if (mode === "qlearning") return "Q-AI";
+      if (mode === "heuristic") return "Rule Bot";
+      return "Human";
+    }
+
+    function updateMoveCoach(activeColor, activePlayer) {
+      const coachEnabled = coachToggleEl.checked;
+      coachCandidatesEl.innerHTML = "";
+      currentRecommendedTokenIdx = null;
+
+      if (state.winner) {
+        coachTextEl.textContent = "Game over! Start a New Game to continue coaching.";
+        return null;
+      }
+
+      if (activePlayer.mode !== "human") {
+        coachTextEl.textContent = `Waiting for ${COLOR_NAMES[activeColor]} (${roleLabel(activePlayer.mode)}) to finish turn...`;
+        return null;
+      }
+
+      if (state.phase === "ROLL" || state.movableTokens.length === 0) {
+        coachTextEl.textContent = "Roll the dice to evaluate your legal moves.";
+        return null;
+      }
+
+      const ranked = qlAgent.evaluateCandidates(state, activeColor, state.movableTokens, state.dice);
+      const best = ranked[0];
+      currentRecommendedTokenIdx = best.tokenIdx;
+
+      if (!coachEnabled) {
+        coachTextEl.textContent = "Visual hint hidden (click '★ Play Best' anytime to execute top Q-move).";
+        return null;
+      }
+
+      const untrainedNote =
+        qlAgent.episodes === 0
+          ? " (Tip: Click 'Train 200 Games' so Q-values are well-calibrated!)"
+          : "";
+
+      coachTextEl.innerHTML = `Recommended: <strong>Token #${best.tokenIdx + 1}</strong> — ${best.reason}.${untrainedNote}`;
+
+      coachCandidatesEl.innerHTML = ranked
+        .map((item, i) => {
+          const star = i === 0 ? "★ " : "";
+          return `<div class="candidate-row ${i === 0 ? "top" : ""}">
+            <span>${star}Token #${item.tokenIdx + 1} (${item.actionKey})</span>
+            <span>Q = ${item.qValue.toFixed(2)}</span>
+          </div>`;
+        })
+        .join("");
+
+      return best.tokenIdx;
+    }
+
+    function render() {
+      document.querySelectorAll(".token").forEach((el) => el.remove());
+
+      const activeColor = currentColor();
+      const activePlayer = state.players[activeColor];
+      const visualRecommendedIdx = updateMoveCoach(activeColor, activePlayer);
+
+      for (const color of state.activeColors) {
+        const tokens = state.players[color].tokens;
+        tokens.forEach((prog, idx) => {
+          const { container } = getTokenCoords(color, prog);
+          if (!container) return;
+
+          const btn = document.createElement("div");
+          btn.className = `token ${color}`;
+          btn.textContent = idx + 1;
+
+          const isMovable =
+            !state.winner &&
+            color === activeColor &&
+            activePlayer.mode === "human" &&
+            state.phase === "MOVE" &&
+            state.movableTokens.includes(idx);
+
+          if (isMovable) {
+            btn.classList.add("movable");
+            if (idx === visualRecommendedIdx) {
+              btn.classList.add("best-move");
+            }
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              applyMove(idx);
+            });
+          }
+
+          container.appendChild(btn);
+        });
+      }
+
+      turnBannerEl.style.borderLeftColor = COLOR_HEX[activeColor];
+      if (state.winner) {
+        turnBannerEl.textContent = `🏆 ${COLOR_NAMES[state.winner]} Wins!`;
+      } else {
+        const tag = activePlayer.mode !== "human" ? ` (${roleLabel(activePlayer.mode)})` : "";
+        const hint =
+          state.phase === "ROLL"
+            ? "Roll the dice"
+            : activePlayer.mode === "human"
+              ? "Click a token or '★ Play Best'"
+              : "Thinking...";
+        turnBannerEl.textContent = `${COLOR_NAMES[activeColor]}'s Turn${tag} — ${hint}`;
+      }
+
+      const isHumanTurn = !state.winner && activePlayer.mode === "human";
+      rollBtn.disabled = !(isHumanTurn && state.phase === "ROLL");
+      playBestBtn.disabled = !(isHumanTurn && state.phase === "MOVE" && currentRecommendedTokenIdx !== null);
+
+      statusEl.innerHTML = state.activeColors
+        .map((c) => {
+          const homeCount = state.players[c].tokens.filter((p) => p === 56).length;
+          return `<div class="player-row">
+            <span><span class="dot" style="background:${COLOR_HEX[c]}"></span><strong>${COLOR_NAMES[c]}</strong> (${roleLabel(state.players[c].mode)})</span>
+            <span>Home: ${homeCount}/4</span>
+          </div>`;
+        })
+        .join("");
+
+      if (qModalBackdrop.classList.contains("open")) {
+        renderQTableModal();
+      }
+    }
+
+    // =========================================================================
+    // 5. LIVE Q-TABLE INSPECTOR RENDERER
+    // =========================================================================
+    function formatStateLabel(stateKey) {
+      // e.g. "Y4_F0_Dsafe" -> "Yard: 4, Home: 0, Threat: safe"
+      const m = /^Y(\d)_F(\d)_D(\w+)$/.exec(stateKey);
+      if (!m) return stateKey;
+      return `<strong>${stateKey}</strong> <span style="color:var(--muted)">(Yard ${m[1]}, Home ${m[2]}, ${m[3]})</span>`;
+    }
+
+    function renderQTableModal() {
+      const filterText = qSearchInput.value.trim().toLowerCase();
+      const sortMode = qSortSelect.value;
+      const activeStateKey = state ? qlAgent.encodeState(state, currentColor()) : null;
+
+      let rows = Object.entries(qlAgent.qTable).map(([key, qVal]) => {
+        const [stateKey, actionKey] = key.split("|");
+        return { stateKey, actionKey, qVal };
+      });
+
+      if (filterText) {
+        rows = rows.filter(
+          (r) =>
+            r.stateKey.toLowerCase().includes(filterText) ||
+            r.actionKey.toLowerCase().includes(filterText)
+        );
+      }
+
+      if (sortMode === "qDesc") rows.sort((a, b) => b.qVal - a.qVal);
+      else if (sortMode === "qAsc") rows.sort((a, b) => a.qVal - b.qVal);
+      else rows.sort((a, b) => a.stateKey.localeCompare(b.stateKey) || b.qVal - a.qVal);
+
+      qTableSummary.textContent = `Showing ${rows.length} state-action entries • Episodes: ${qlAgent.episodes} • Current board state: ${activeStateKey || "N/A"}`;
+
+      if (rows.length === 0) {
+        qTableBody.innerHTML = `<tr><td colspan="3" style="color:var(--muted); text-align:center; padding:18px;">No Q-values recorded yet. Click "+Train 500" or play a game to populate the Q-table.</td></tr>`;
+        return;
+      }
+
+      qTableBody.innerHTML = rows
+        .map((r) => {
+          const isCurrent = r.stateKey === activeStateKey;
+          const qClass = r.qVal >= 0 ? "q-pos" : "q-neg";
+          return `<tr class="${isCurrent ? "q-cur" : ""}">
+            <td>${formatStateLabel(r.stateKey)}${isCurrent ? " <span style='color:#fcd34d;font-size:0.72rem;'>(Current)</span>" : ""}</td>
+            <td><strong>${r.actionKey}</strong><div style="font-size:0.74rem;color:var(--muted);">${ACTION_DESCRIPTIONS[r.actionKey] || ""}</div></td>
+            <td class="${qClass}">${r.qVal.toFixed(3)}</td>
+          </tr>`;
+        })
+        .join("");
+    }
+
+    // Event Listeners
+    rollBtn.addEventListener("click", rollDice);
+
+    playBestBtn.addEventListener("click", () => {
+      if (currentRecommendedTokenIdx !== null && state.phase === "MOVE") {
+        addLog(`★ Coach played recommended Token #${currentRecommendedTokenIdx + 1}.`);
+        applyMove(currentRecommendedTokenIdx);
+      }
+    });
+
+    newGameBtn.addEventListener("click", initGame);
+
+    coachToggleEl.addEventListener("change", () => {
+      if (state) render();
+    });
+
+    document.getElementById("train200Btn").addEventListener("click", () => {
+      runHeadlessTraining(200);
+      addLog("Trained Q-Learning AI for 200 simulated games!");
+    });
+
+    document.getElementById("train1000Btn").addEventListener("click", () => {
+      runHeadlessTraining(1000);
+      addLog("Trained Q-Learning AI for 1,000 simulated games!");
+    });
+
+    document.getElementById("resetQlBtn").addEventListener("click", () => {
+      qlAgent.reset();
+      updateQlUI();
+      if (state) render();
+      if (qModalBackdrop.classList.contains("open")) renderQTableModal();
+      addLog("Reset Q-Learning table and stats.");
+    });
+
+    document.getElementById("inspectQlBtn").addEventListener("click", () => {
+      qModalBackdrop.classList.add("open");
+      renderQTableModal();
+    });
+
+    document.getElementById("closeQModalBtn").addEventListener("click", () => {
+      qModalBackdrop.classList.remove("open");
+    });
+
+    qModalBackdrop.addEventListener("click", (e) => {
+      if (e.target === qModalBackdrop) qModalBackdrop.classList.remove("open");
+    });
+
+    document.getElementById("modalTrainBtn").addEventListener("click", () => {
+      runHeadlessTraining(500);
+      addLog("Trained Q-Learning AI for 500 simulated games!");
+    });
+
+    qSearchInput.addEventListener("input", renderQTableModal);
+    qSortSelect.addEventListener("change", renderQTableModal);
+
+    ["red", "green", "blue", "yellow"].forEach((c) => {
+      document.getElementById(`mode-${c}`).addEventListener("change", initGame);
+    });
+
+    buildBoardGrid();
+    initGame();
+  </script>
+</body>
+</html>
